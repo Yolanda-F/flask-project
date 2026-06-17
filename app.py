@@ -7,7 +7,7 @@ import logging
 import time
 from datetime import datetime
 
-from docker_runner import run_docker_task
+from docker_runner import run_docker_task,run_docker_task_pisnp
 
 from license_validator import validate_license
 
@@ -123,6 +123,75 @@ def process_file():
             'message': f'服务器内部错误: {str(e)}',
             'timestamp': datetime.now().isoformat()
         }), 500
+
+
+# 色素判断
+@app.route('/api/pisnp', methods=['POST'])
+def process_pisnp():
+    try:
+        # 获取请求数据
+        data = request.get_json()
+
+        # print("请求数据:", data)
+
+        if not data:
+            return jsonify({
+                'status': 'error',
+                'message': '请求数据不能为空',
+                'timestamp': datetime.now().isoformat()
+            }), 400
+
+        # 获取文件路径参数
+        folderPath = data.get('folderPath')
+
+        fileName = data.get('fileName')
+
+        # 使用容器内路径
+        host_path = "/workspace"
+
+        # license文件所在位置
+        license_file = os.path.join(host_path, "license.json")
+        # 公钥文件所在位置
+        public_key_file = os.path.join(host_path, "public_key.pem")
+
+        # 校验license
+        result1, status1 = validate_license(license_file, public_key_file)
+
+        status_code = 200 if status1 == "success" else 500
+
+        # 校验通过
+        if status1== "success":
+            # 设置生成的报告名称
+            # 文件名带时间戳
+            ts = time.strftime("%Y%m%d_%H%M%S")
+            report_name = f"report_{ts}.docx"
+
+            # 执行docker镜像
+            result, status = run_docker_task_pisnp(folderPath, fileName,report_name)
+
+            # 根据 status 动态设置 HTTP 状态码
+            http_code = 200 if status == "success" else 500
+
+            return jsonify({
+                "status": status,
+                "message": result,
+                'timestamp': datetime.now().isoformat()
+            }), http_code
+        else:
+            return jsonify({
+                "status": status1,  # "success" 或 "error"
+                "message": result1,
+                'timestamp': datetime.now().isoformat()
+            }), status_code
+
+    except Exception as e:
+        logger.error(f"发生错误: {e}")
+        return jsonify({
+            'status': 'error',
+            'message': f'服务器内部错误: {str(e)}',
+            'timestamp': datetime.now().isoformat()
+        }), 500
+
 
 #  打开指定目录
 @app.route('/api/pdf')
