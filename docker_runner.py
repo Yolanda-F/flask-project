@@ -36,41 +36,52 @@ def run_docker_task(folderPath, format, service, report_name):
     if docker_client is None:
         return "无法连接 Docker，请确认Docker已启动。", "error"
 
-    image_name = "xipu-21k:v1.3"
-
-    newPath = windows_path_to_docker(folderPath)
+    image_name = "xipu-21k:v1.5"
 
     # 判断输入格式是否是fastq，从而判断是否需要转化格式
     isFastq = True if format == 'fastq' else False
-
     # 判断是否执行以下分析
     kinship = True if 'kinship' in service else False
-
     rCRS = True if 'rCRS' in service else False
-
     haplogrouper = True if 'haplogrouper' in service else False
-
     sex = True if 'sex' in service else False
-
     bloodType = True if 'bloodType' in service else False
 
-    # 获取容器外的路径（也就是构建reference所在目录）
-    host_path = os.getenv("HOST_PATH")
-    host_ref = os.path.join(host_path, "reference")
-    host_ref = windows_path_to_docker(host_ref)
+    # 1.读取容器总资源（从start_fogs.sh注入的环境变量）
+    A_TOTAL_MEM_GB = int(os.getenv("CONTAINER_A_MEM", "128"))
+    A_TOTAL_CPU = int(os.getenv("CONTAINER_A_CPU", "16"))
+    N = int(os.getenv("Number", "2"))  # 并发任务数
 
-    # 报告保存路径
-    report_path = windows_path_to_docker(host_path)
+    # 2. 计算单任务线程，上限16
+    SINGLE_THREAD = A_TOTAL_CPU // N
+    if SINGLE_THREAD < 1:
+        SINGLE_THREAD = 1
+    if SINGLE_THREAD > 16:
+        SINGLE_THREAD = 16
+
+    # 3. 计算单任务JVM堆内存：总内存70%平分
+    SINGLE_JVM_GB = (A_TOTAL_MEM_GB * 7) // (10 * N)
+    if SINGLE_JVM_GB < 3:
+        SINGLE_JVM_GB = 3
+    SINGLE_JVM_STR = f"{SINGLE_JVM_GB}G"
+
+    # 4. 子容器硬件内存限制：JVM*1.2 预留bwa/堆外内存
+    B_MEM_LIMIT_GB = int(SINGLE_JVM_GB * 2)
+    B_MEM_LIMIT_STR = f"{B_MEM_LIMIT_GB}g"
+
+    host_ref = os.getenv("HOST_REF_PATH")
+    report_path = os.getenv("HOST_REPORT_PATH")
+    os.makedirs(report_path, exist_ok=True)
 
     # 挂载宿主机路径到容器
     volumes = {
-        newPath: {'bind': '/workdir', 'mode': 'rw'},
-        report_path: {'bind': '/report_path', 'mode': 'rw'},
+        folderPath: {'bind': '/input_dir', 'mode': 'rw,z'},
+        report_path: {'bind': '/report_path', 'mode': 'rw,z'},
         host_ref: {"bind": "/reference", "mode": "ro"},
     }
 
     # 构建命令（根据你的镜像入口修改）
-    command = f"bash /app/run_all.sh /workdir {isFastq} {kinship} {rCRS} {haplogrouper} {sex} {bloodType} {report_name}"
+    command = f"bash /app/run_all.sh /input_dir {isFastq} {kinship} {rCRS} {haplogrouper} {sex} {bloodType} {report_name} {SINGLE_THREAD} {SINGLE_JVM_STR} {N}"
 
     # print(command)
 
@@ -82,6 +93,8 @@ def run_docker_task(folderPath, format, service, report_name):
             volumes=volumes,
             detach=True,  # 后台运行
             # remove=True  # 执行完自动删除容器，等价于 --rm
+            mem_limit=B_MEM_LIMIT_STR,
+            user="0:0"  # 以root用户运行，避免权限问题
         )
 
         result = container.wait()
