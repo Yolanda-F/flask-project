@@ -50,6 +50,10 @@ def run_docker_task(folderPath, format, service, report_name):
 
     haplogrouper = True if 'haplogrouper' in service else False
 
+    sex = True if 'sex' in service else False
+
+    bloodType = True if 'bloodType' in service else False
+
     # 获取容器外的路径（也就是构建reference所在目录）
     host_path = os.getenv("HOST_PATH")
     host_ref = os.path.join(host_path, "reference")
@@ -66,7 +70,7 @@ def run_docker_task(folderPath, format, service, report_name):
     }
 
     # 构建命令（根据你的镜像入口修改）
-    command = f"bash /app/run_all.sh /workdir {isFastq} {kinship} {rCRS} {haplogrouper} {report_name}"
+    command = f"bash /app/run_all.sh /workdir {isFastq} {kinship} {rCRS} {haplogrouper} {sex} {bloodType} {report_name}"
 
     # print(command)
 

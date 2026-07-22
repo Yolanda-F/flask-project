@@ -78,14 +78,6 @@ def process_file():
                 'timestamp': datetime.now().isoformat()
             }), 400
 
-        # 检查文件路径是否存在
-        # if not os.path.exists(folderPath):
-        #     return jsonify({
-        #         'status': 'error',
-        #         'message': f'文件路径不存在: {folderPath}',
-        #         'timestamp': datetime.now().isoformat()
-        #     }), 400
-
         # 使用容器内路径
         host_path = "/workspace"
 
@@ -131,6 +123,7 @@ def process_file():
             'message': f'服务器内部错误: {str(e)}',
             'timestamp': datetime.now().isoformat()
         }), 500
+
 
 # 色素判断
 @app.route('/api/pisnp', methods=['POST'])
@@ -198,6 +191,7 @@ def process_pisnp():
             'message': f'服务器内部错误: {str(e)}',
             'timestamp': datetime.now().isoformat()
         }), 500
+
 
 #  打开指定目录
 @app.route('/api/pdf')
